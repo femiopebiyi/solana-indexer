@@ -65,27 +65,21 @@ async fn flush_batch(pool: &sqlx::PgPool, batch: &mut Vec<SwapEvent>) -> usize {
     if batch.is_empty() {
         return 0;
     }
-
     let started = Instant::now();
     let count = batch.len();
-
     match insert_batch(pool, batch).await {
         Ok(()) => {
-            println!(
-                "  -> flushed {} rows in {}ms",
-                count,
-                started.elapsed().as_millis()
-            );
+            let ms = started.elapsed().as_millis();
+            // Only log large bursts or slow writes — keep production logs quiet
+            if count >= 20 || ms > 800 {
+                println!("flushed {count} rows in {ms}ms");
+            }
         }
-        Err(e) => {
-            eprintln!("Batch insert failed ({} rows): {e}", count);
-        }
+        Err(e) => eprintln!("Batch insert failed ({count} rows): {e}"),
     }
-
     batch.clear();
     count
 }
-
 async fn insert_batch(pool: &sqlx::PgPool, batch: &[SwapEvent]) -> Result<(), sqlx::Error> {
     use bigdecimal::BigDecimal;
     use std::fmt::Write;
